@@ -1,5 +1,5 @@
 import { StyleData, Screenshot } from '../types';
-import { discoverImportantPages } from './pageDiscoveryService';
+import { discoverPagesWithDocument } from './pageDiscoveryService';
 
 const CORS_PROXY =
   (typeof import.meta !== 'undefined' &&
@@ -138,24 +138,20 @@ const getScreenshots = async (urls: string[]): Promise<Screenshot[]> => {
 export const extractAllStyles = async (urls: string[]): Promise<StyleData> => {
   const analysisUrl = urls[0];
 
-  // Automatically discover important pages for screenshots
-  let screenshotUrls: string[];
-  if (urls.length === 1) {
-    // Only main URL provided - discover additional pages automatically
-    screenshotUrls = await discoverImportantPages(analysisUrl);
-  } else {
-    // Multiple URLs provided manually - use as-is
-    screenshotUrls = urls;
-  }
+  // Reuse only this extraction's successful discovery of the exact same request.
+  const discovery = urls.length === 1 ? await discoverPagesWithDocument(analysisUrl) : undefined;
+  const screenshotUrls = discovery?.urls ?? urls;
+  const requestUrl = `${CORS_PROXY}${encodeURIComponent(analysisUrl)}`;
+  const source = discovery?.source;
+  const htmlResponse = source?.requestUrl === requestUrl ? undefined : await fetch(requestUrl);
 
-  const htmlResponse = await fetch(`${CORS_PROXY}${encodeURIComponent(analysisUrl)}`);
-
-  if (!htmlResponse.ok) {
+  if (htmlResponse && !htmlResponse.ok) {
     throw new Error(`Failed to fetch URL: ${htmlResponse.statusText} (status: ${htmlResponse.status})`);
   }
   const screenshots = await getScreenshots(screenshotUrls);
-  const html = await htmlResponse.text();
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const doc = htmlResponse
+    ? new DOMParser().parseFromString(await htmlResponse.text(), 'text/html')
+    : source!.doc;
 
   let fullCssText = '';
   let inaccessibleSheets = 0;

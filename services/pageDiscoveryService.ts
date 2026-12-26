@@ -15,7 +15,13 @@ const CORS_PROXY =
  * Discover important pages from a website automatically
  * Returns the main URL plus top 3 most important pages
  */
-export const discoverImportantPages = async (mainUrl: string): Promise<string[]> => {
+export const discoverImportantPages = async (mainUrl: string): Promise<string[]> =>
+  (await discoverPagesWithDocument(mainUrl)).urls;
+
+export const discoverPagesWithDocument = async (mainUrl: string): Promise<{
+  urls: string[];
+  source?: { requestUrl: string; doc: Document };
+}> => {
   try {
     // Normalize the main URL
     const normalizedUrl = mainUrl.startsWith('http') ? mainUrl : `https://${mainUrl}`;
@@ -23,10 +29,11 @@ export const discoverImportantPages = async (mainUrl: string): Promise<string[]>
     const baseUrl = `${urlObj.protocol}//${urlObj.hostname}`;
 
     // Fetch the main page HTML
-    const response = await fetch(`${CORS_PROXY}${encodeURIComponent(normalizedUrl)}`);
+    const requestUrl = `${CORS_PROXY}${encodeURIComponent(normalizedUrl)}`;
+    const response = await fetch(requestUrl);
     if (!response.ok) {
       console.warn('Failed to fetch page for discovery, using main URL only');
-      return [normalizedUrl];
+      return { urls: [normalizedUrl] };
     }
 
     const html = await response.text();
@@ -42,12 +49,15 @@ export const discoverImportantPages = async (mainUrl: string): Promise<string[]>
       .map(page => page.url);
 
     // Return main URL + discovered pages (max 4 total)
-    return [normalizedUrl, ...topPages];
+    return {
+      urls: [normalizedUrl, ...topPages],
+      source: response.redirected ? undefined : { requestUrl, doc },
+    };
 
   } catch (error) {
     console.warn('Page discovery failed, using main URL only:', error);
     const normalizedUrl = mainUrl.startsWith('http') ? mainUrl : `https://${mainUrl}`;
-    return [normalizedUrl];
+    return { urls: [normalizedUrl] };
   }
 };
 
