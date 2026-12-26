@@ -149,11 +149,11 @@ export const extractAllStyles = async (urls: string[]): Promise<StyleData> => {
   }
 
   const htmlResponse = await fetch(`${CORS_PROXY}${encodeURIComponent(analysisUrl)}`);
-  const screenshots = await getScreenshots(screenshotUrls);
 
   if (!htmlResponse.ok) {
     throw new Error(`Failed to fetch URL: ${htmlResponse.statusText} (status: ${htmlResponse.status})`);
   }
+  const screenshots = await getScreenshots(screenshotUrls);
   const html = await htmlResponse.text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
 
